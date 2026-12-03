@@ -81,6 +81,9 @@ class Telemetry:
     self._start_time = time.monotonic()
     self._mqtt_connected = False
     self._sensor_gauges = { }
+    self._status_online = meter.create_gauge(
+      "planter3000.status.online",
+      description = "1 while the Pi (MQTT user) is online, 0 otherwise" )
 
     # MQTT client metrics
     self._mqtt_connects = meter.create_counter(
@@ -95,6 +98,9 @@ class Telemetry:
     self._messages_invalid = meter.create_counter(
       "planter3000.mqtt.messages.invalid",
       description = "Received MQTT messages that could not be parsed" )
+    self._watering_commands = meter.create_counter(
+      "planter3000.watering.commands",
+      description = "Watering commands sent, by room and plant" )
 
     meter.create_observable_gauge(
       "planter3000.mqtt.connected",
@@ -129,6 +135,15 @@ class Telemetry:
 
   def record_invalid_message( self, kind ):
     self._messages_invalid.add( 1, { "kind": kind } )
+
+  # watering and Pi status
+
+  def record_watering( self, room, plant ):
+    self._watering_commands.add( 1, { "room": str( room ),
+                                      "plant": str( plant ) } )
+
+  def record_status( self, user, online ):
+    self._status_online.set( 1 if online else 0, { "user": str( user ) } )
 
   # sensor metrics
 

@@ -6,8 +6,10 @@ r"""
 
     Purpose:       MQTT client for the Planter3000 server.
                    It subscribes to the sensor topics described
-                   in README.md and exports server and sensor
-                   metrics over OTLP to the local Prometheus.
+                   in README.md, exports server and sensor
+                   metrics over OTLP to the local Prometheus and
+                   sends a watering command when a plant's soil
+                   moisture falls below its configured threshold.
 
 
     Remarks:       - This application uses the paho-mqtt module:
@@ -17,11 +19,16 @@ r"""
                    - Metrics are exported with the OpenTelemetry SDK,
                      see telemetry.py for the configuration.
 
+                   - Broker connection and the plants with their
+                     watering thresholds are configured in config.json,
+                     see README.md.
+
 """
 
 import json
 import sys
 import time
+from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
@@ -39,53 +46,83 @@ else:
 
 
 # MQTT related globals
-BROKER_IP            = "172.16.32.5"
-BROKER_PORT          = int( 1883 )
+CLIENT_ID            = "planter3000-server"
 CONNECTION_KEEPALIVE = int(   60 ) # unit is seconds
 QUALITY_OF_SERVICE   = int(    0 )
+COMMAND_QOS          = int(    1 )
+WATERING_SECONDS     = int(    3 )
 
 # Topics of the Planter3000 system (see README.md)
 TOPIC_PREFIX = "planter3000"
+STATUS_TOPIC = TOPIC_PREFIX + "/status/server"
 SUBSCRIPTIONS = [
   ( TOPIC_PREFIX + "/+/roomSensorData", QUALITY_OF_SERVICE ),
   ( TOPIC_PREFIX + "/+/+/soilSensor",   QUALITY_OF_SERVICE ),
   ( TOPIC_PREFIX + "/+/+/onFire",       QUALITY_OF_SERVICE ),
+  ( TOPIC_PREFIX + "/status/+",         QUALITY_OF_SERVICE ),
 ]
 
+DEFAULT_CONFIG_PATH = Path( __file__ ).with_name( "config.json" )
 
-# Every publisher/subscriber requires
-# a mqtt client instance.
-def setup_mqtt_client( local_ip = "" ):
 
-  mqtt_client = mqtt.Client( **CLIENT_KWARGS )
+class ServerState:
+  """Data shared with the MQTT callbacks."""
+
+  def __init__( self, telemetry, plants ):
+    self.telemetry = telemetry
+    self.plants = plants  # (room, plant) -> moisture threshold
+
+
+def setup_mqtt_client( broker, plants ):
+
+  # Every publisher/subscriber requires a mqtt client instance.
+  mqtt_client = mqtt.Client( client_id = CLIENT_ID, **CLIENT_KWARGS )
+  mqtt_client.username_pw_set( broker[ "username" ], broker[ "password" ] )
+  # Last Will: the broker publishes "offline" if the server drops out.
+  mqtt_client.will_set( STATUS_TOPIC, "offline",
+                        qos = COMMAND_QOS, retain = True )
+
   mqtt_client.on_connect = on_mqtt_connect
   mqtt_client.on_publish = on_mqtt_publish
   mqtt_client.on_disconnect = on_mqtt_disconnect
   mqtt_client.on_message = on_mqtt_message
 
   try:
-    mqtt_client.connect( BROKER_IP,
-                         BROKER_PORT,
-                         CONNECTION_KEEPALIVE,
-                         local_ip )
+    mqtt_client.connect( broker[ "host" ],
+                         int( broker[ "port" ] ),
+                         CONNECTION_KEEPALIVE )
   except OSError:
-    print( "could not establish connection to broker with ip : " + BROKER_IP,
-           file = sys.stderr )
+    print( "could not establish connection to broker with ip : "
+           + str( broker[ "host" ] ), file = sys.stderr )
     sys.exit( 1 )
 
   # Only start the metrics exporter once the broker is reachable, so a
   # failed startup does not wait for metrics export retries.
   server_telemetry = Telemetry()
-  mqtt_client.user_data_set( server_telemetry )
+  mqtt_client.user_data_set( ServerState( server_telemetry, plants ) )
 
   mqtt_client.loop_start()
 
   return mqtt_client, server_telemetry
 
 
+def load_config( path ):
+  """Load the broker settings and the per-plant moisture thresholds."""
+  with open( path, encoding = "utf-8" ) as config_file:
+    config = json.load( config_file )
+
+  plants = { }
+  for room in config[ "rooms" ]:
+    for plant in room[ "plants" ]:
+      key = ( str( room[ "id" ] ), str( plant[ "id" ] ) )
+      plants[ key ] = float( plant[ "moistureThreshold" ] )
+
+  return config[ "broker" ], plants
+
+
 # functions where the instance of the mqtt client points on
 def on_mqtt_publish( client, userdata, mid, reason_code = None, properties = None ):
-  print( "MQTT client successfully published a message to broker " + BROKER_IP )
+  print( "MQTT client successfully published a message to broker" )
 
 
 def on_mqtt_connect( client, userdata, flags, rc, properties = None ):
@@ -93,7 +130,8 @@ def on_mqtt_connect( client, userdata, flags, rc, properties = None ):
   if rc != 0:
     return
 
-  userdata.record_mqtt_connect()
+  userdata.telemetry.record_mqtt_connect()
+  client.publish( STATUS_TOPIC, "online", qos = COMMAND_QOS, retain = True )
   client.subscribe( SUBSCRIPTIONS )
 
 
@@ -105,7 +143,7 @@ def on_mqtt_disconnect( client, userdata, *args ):
     print( "Unexpected disconnection." )
   else:
     print( "MQTT client disconnected without errors." )
-  userdata.record_mqtt_disconnect( unexpected = ( rc != 0 ) )
+  userdata.telemetry.record_mqtt_disconnect( unexpected = ( rc != 0 ) )
 
 
 def on_mqtt_message( client, userdata, msg ):
@@ -114,28 +152,65 @@ def on_mqtt_message( client, userdata, msg ):
     return
 
   kind, room, plant = parsed_topic
-  userdata.record_message( kind )
+  telemetry = userdata.telemetry
+  telemetry.record_message( kind )
+
+  if kind == "status":
+    online = msg.payload.decode( errors = "replace" ).strip( ).lower( ) == "online"
+    telemetry.record_status( room, online )
+    return
 
   measurements = parse_measurements( msg.payload )
   if measurements is None:
     print( "could not parse payload on topic " + msg.topic )
-    userdata.record_invalid_message( kind )
+    telemetry.record_invalid_message( kind )
     return
 
   for field, value in measurements:
-    userdata.record_reading( kind, field, value, room, plant )
+    telemetry.record_reading( kind, field, value, room, plant )
+
+  if kind == "soilSensor":
+    water_plant( client, userdata, room, plant, measurements )
+
+
+def water_plant( client, userdata, room, plant, measurements ):
+  """Send a watering command if the plant is below its threshold."""
+  threshold = userdata.plants.get( ( room, plant ) )
+  moisture = find_moisture( measurements )
+  if threshold is None or moisture is None or moisture >= threshold:
+    return
+
+  print( "watering plant " + room + "/" + plant
+         + ": moisture " + str( moisture ) + " < " + str( threshold ) )
+  client.publish( TOPIC_PREFIX + "/" + room + "/" + plant + "/waterPlant",
+                  json.dumps( { "seconds": WATERING_SECONDS } ),
+                  qos = COMMAND_QOS )
+  userdata.telemetry.record_watering( room, plant )
 
 
 # topic and payload parsing
 def parse_topic( topic ):
-  """Return (kind, room, plant) for a known telemetry topic, else None."""
+  """Return (kind, room, plant) for a known topic, else None.
+
+  For status topics, room holds the MQTT user name and plant is None.
+  """
   parts = topic.split( "/" )
-  if len( parts ) == 3 and parts[0] == TOPIC_PREFIX \
-     and parts[2] == "roomSensorData":
-    return parts[2], parts[1], None
+  if len( parts ) == 3 and parts[0] == TOPIC_PREFIX:
+    if parts[1] == "status":
+      return parts[1], parts[2], None
+    if parts[2] == "roomSensorData":
+      return parts[2], parts[1], None
   if len( parts ) == 4 and parts[0] == TOPIC_PREFIX \
      and parts[3] in ( "soilSensor", "onFire" ):
     return parts[3], parts[1], parts[2]
+  return None
+
+
+def find_moisture( measurements ):
+  """Return the moisture reading from the measurements, if present."""
+  for field, value in measurements:
+    if "moist" in field.lower( ):
+      return value
   return None
 
 
@@ -196,7 +271,15 @@ def append_number( measurements, field, value ):
 
 
 def main():
-  mqtt_client, server_telemetry = setup_mqtt_client()
+  config_path = Path( sys.argv[1] ) if len( sys.argv ) > 1 else DEFAULT_CONFIG_PATH
+  try:
+    broker, plants = load_config( config_path )
+  except ( OSError, ValueError, KeyError ) as error:
+    print( "could not load config " + str( config_path ) + ": " + str( error ),
+           file = sys.stderr )
+    sys.exit( 1 )
+
+  mqtt_client, server_telemetry = setup_mqtt_client( broker, plants )
 
   # Keep the server running; the mqtt client does its work in its own loop.
   try:

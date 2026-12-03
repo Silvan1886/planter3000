@@ -73,11 +73,11 @@ Webinterface mit Prometheus / Grafana
 
 ## Server Setup
 
-Der Server ist die Python-Anwendung in `server/`. Er abonniert die MQTT-Topics und exportiert Server- und Sensormetriken per OTLP an Prometheus.
+Der Server ist die Python-Anwendung in `server/`. Er abonniert die MQTT-Topics, entscheidet anhand der Bodenfeuchte, ob eine Pflanze Wasser braucht, sendet dafür einen `waterPlant`-Befehl und exportiert Server- und Sensormetriken per OTLP an Prometheus.
 
 Voraussetzungen:
 - Python 3
-- Erreichbarer MQTT-Broker (IP in `server/main.py` unter `BROKER_IP` anpassen)
+- Erreichbarer MQTT-Broker; Host, Port, Login und die Pflanzen stehen in `server/config.json`
 - Prometheus mit OTLP-Receiver
 - Grafana mit Prometheus als Datenquelle
 
@@ -89,6 +89,23 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python3 main.py
 ```
+
+### Konfiguration
+
+`server/config.json` enthält den Broker-Zugang (User `server`, Passwort gemäss Broker-Setup) und pro Raum die Pflanzen mit ihrer Bewässerungsschwelle:
+
+```json
+{
+  "broker": { "host": "172.16.33.53", "port": 1883, "username": "server", "password": "planter" },
+  "rooms": [
+    { "id": 1, "plants": [ { "id": 1, "moistureThreshold": 30 }, { "id": 2, "moistureThreshold": 30 } ] }
+  ]
+}
+```
+
+Sinkt die Bodenfeuchte einer konfigurierten Pflanze unter `moistureThreshold`, sendet der Server auf `planter3000/{roomNr}/{plantNr}/waterPlant` den Befehl `{"seconds": 3}`. Pflanzen ohne Eintrag werden nur in den Metriken erfasst, nicht bewässert. Ein anderes Konfigurationsfile kann als erstes Argument übergeben werden: `python3 main.py other-config.json`.
+
+Der Server meldet sich am Broker als User `server` an und veröffentlicht seinen eigenen Status unter `planter3000/status/server` (retained, Last Will `offline`).
 
 Prometheus mit OTLP-Receiver starten (unterstützt ab Version 2.47):
 ```bash
@@ -113,5 +130,5 @@ Links (auf dem Server; von anderen Geräten `localhost` durch die Server-IP erse
 - Prometheus: <http://localhost:9090>
 - Grafana: <http://localhost:3000>
 
-In Grafana Prometheus als Datenquelle mit der URL `http://localhost:9090` eintragen. In Prometheus erscheinen z. B. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total` und – sobald Sensordaten eintreffen – pro Sensorfeld Gauges wie `planter3000_telemetry_soil_sensor_moisture` mit den Labels `room` und `plant`.
+In Grafana Prometheus als Datenquelle mit der URL `http://localhost:9090` eintragen. In Prometheus erscheinen z. B. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total`, `planter3000_status_online` (pro MQTT-User), `planter3000_watering_commands_total` (pro Raum/Pflanze) und – sobald Sensordaten eintreffen – pro Sensorfeld Gauges wie `planter3000_telemetry_soil_sensor_moisture` mit den Labels `room` und `plant`.
 
