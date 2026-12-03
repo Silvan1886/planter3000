@@ -1,0 +1,17 @@
+{
+  "broker": {
+    "host": "172.16.33.53",
+    "port": 1883,
+    "username": "server",
+    "password": "planter"
+  },
+  "rooms": [
+    {
+      "id": 1,
+      "plants": [
+        { "id": 1, "moistureThreshold": 30 },
+        { "id": 2, "moistureThreshold": 30 }
+      ]
+    }
+  ]
+}
