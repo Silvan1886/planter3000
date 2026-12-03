@@ -65,8 +65,36 @@ server subscribes to:
 	
 Server schickt Daten: 
 	planter3000/{roomNr}/{plantNr}/waterPlant
-	
-	
+
+
+Datenformat (MQTT-Payload)
+
+Alle Sensor-Payloads sind ein JSON-Objekt (UTF-8) mit Feldnamen als Schlüssel und Zahlen (oder Booleans für `onFire`) als Werten:
+
+```json
+{"moisture": 42}
+{"temperature": 21.5, "humidity": 55}
+{"fire": true}
+```
+
+Zahlen werden als Float übernommen, Booleans als 1/0; andere Werte und Payloads, die keine JSON-Objekte sind, werden verworfen. Jedes Feld wird als Gauge `planter3000_telemetry_{sensor}_{feld}` exportiert, mit Label `room` und – bei Pflanzentopics – `plant`.
+
+| Topic | Payload |
+|---|---|
+| `planter3000/{roomNr}/{plantNr}/soilSensor` | JSON mit einem Feld, dessen Name `moist` enthält (z. B. `moisture`, Gross-/Kleinschreibung egal) |
+| `planter3000/{roomNr}/roomSensorData` | JSON mit beliebigen numerischen Feldern (z. B. `temperature`, `humidity`) |
+| `planter3000/{roomNr}/{plantNr}/onFire` | JSON, z. B. `{"fire": true}` |
+| `planter3000/status/{mqttUser}` | reiner Text `online` oder `offline` (retained, Last Will) |
+
+Für die Bewässerung zählt nur das Bodenfeuchtefeld; Raum- und Feuer-Daten werden ausschliesslich als Metriken erfasst. Liegt die Bodenfeuchte unter `moistureThreshold` aus `config.json`, sendet der Server `{"seconds": 3}` (JSON) auf `planter3000/{roomNr}/{plantNr}/waterPlant` (QoS 1, nicht retained). Es gibt keine Sperrzeit: Jede Sensor-Nachricht unterhalb der Schwelle löst einen Befehl aus.
+
+Beispiel:
+```
+planter3000/1/1/soilSensor    {"moisture": 18}
+planter3000/1/1/waterPlant    {"seconds": 3}
+```
+
+
 Webinterface mit Prometheus / Grafana
 	"Server" sendet Daten über Opentelemetry an ein Grafana Dashboard welches auf dem Server gehostet ist. 
 

@@ -215,59 +215,25 @@ def find_moisture( measurements ):
 
 
 def parse_measurements( payload ):
-  """Extract (field, value) pairs from a JSON payload.
+  """Extract (field, value) pairs from a JSON object payload.
 
-  Supports a plain JSON object (nested objects are flattened), a bare
-  number or boolean, and SenML JSON with an "e" list (as used in lab 4).
-  Returns None if the payload is not valid JSON.
+  Returns None if the payload is not a JSON object. Numbers are
+  converted to float, booleans to 1/0; other values are ignored.
   """
   try:
     data = json.loads( payload )
   except ValueError:
     return None
+  if not isinstance( data, dict ):
+    return None
 
   measurements = [ ]
-  collect_measurements( data, measurements )
-  return measurements
-
-
-def collect_measurements( data, measurements, field = None ):
-  if isinstance( data, dict ):
-    if isinstance( data.get( "e" ), list ):  # SenML record
-      for entry in data[ "e" ]:
-        collect_measurements( entry, measurements )
-      return
-    if "v" in data or "bv" in data or "sv" in data:  # SenML entry
-      collect_senml_entry( data, measurements )
-      return
-    for key, value in data.items( ):
-      collect_measurements( value, measurements, key )
-  elif isinstance( data, list ):
-    for entry in data:
-      collect_measurements( entry, measurements, field )
-  else:
-    append_number( measurements, field or "value", data )
-
-
-def collect_senml_entry( entry, measurements ):
-  name = str( entry.get( "n", "" ) )
-  field = name.rstrip( "/" ).rsplit( "/", 1 )[ -1 ]
-  for key in ( "v", "bv", "sv" ):
-    if key in entry:
-      append_number( measurements, field or "value", entry[ key ] )
-      return
-
-
-def append_number( measurements, field, value ):
-  if isinstance( value, bool ):
-    measurements.append( ( field, 1.0 if value else 0.0 ) )
-  elif isinstance( value, ( int, float ) ):
-    measurements.append( ( field, float( value ) ) )
-  elif isinstance( value, str ):
-    try:
+  for field, value in data.items( ):
+    if isinstance( value, bool ):
+      measurements.append( ( field, 1.0 if value else 0.0 ) )
+    elif isinstance( value, ( int, float ) ):
       measurements.append( ( field, float( value ) ) )
-    except ValueError:
-      pass
+  return measurements
 
 
 def main():
