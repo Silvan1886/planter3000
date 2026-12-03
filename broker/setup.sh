@@ -15,6 +15,13 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+# Raspbian Buster (and older) is end-of-life: its packages moved to legacy.raspbian.org
+old_sources="$(grep -ls 'raspbian.raspberrypi.org' /etc/apt/sources.list /etc/apt/sources.list.d/*.list || true)"
+if [[ -n "$old_sources" ]]; then
+    echo "==> Switching outdated Raspbian package source to legacy.raspbian.org"
+    sed -i 's#raspbian.raspberrypi.org#legacy.raspbian.org#g' $old_sources
+fi
+
 echo "==> Installing mosquitto"
 apt-get update
 apt-get install -y mosquitto mosquitto-clients
@@ -44,7 +51,7 @@ if ! systemctl is-active --quiet mosquitto; then
 fi
 
 echo "==> Self-test: publish/subscribe as admin"
-received="$(mosquitto_sub -h localhost -u admin -P "$PASSWORD" -t planter3000/selftest -C 1 -W 5 & \
+received="$(timeout 5 mosquitto_sub -h localhost -u admin -P "$PASSWORD" -t planter3000/selftest -C 1 & \
             sleep 1; \
             mosquitto_pub -h localhost -u admin -P "$PASSWORD" -t planter3000/selftest -m ok; \
             wait)" || true
