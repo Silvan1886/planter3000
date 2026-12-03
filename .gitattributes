@@ -1,3 +1,4 @@
 # Files copied to the Raspberry Pis must keep Linux line endings
 broker/** text eol=lf
 room/** text eol=lf
+plant/** text eol=lf

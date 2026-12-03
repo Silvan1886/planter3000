@@ -1,0 +1,16 @@
+[Unit]
+Description=Planter 3000 Plant Pi (soil and flame sensors to MQTT)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/planter3000/plant
+ExecStart=/home/pi/venv_iot1/bin/python plant.py --mqtt
+Environment=PYTHONUNBUFFERED=1
+KillSignal=SIGINT
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
