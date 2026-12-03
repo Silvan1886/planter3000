@@ -1,0 +1,3 @@
+# grovepi is preinstalled in the lab image (venv_iot1)
+paho-mqtt>=1.5
+smbus2
