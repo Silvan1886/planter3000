@@ -3,6 +3,7 @@ import argparse
 import json
 import time
 
+ADC_MAX = 1023  # GrovePi+ uses a 10-bit analog-to-digital converter.
 MOISTURE_PORT = 0  # Analog socket A0
 FLAME_PORT = 2  # Digital socket D2
 READ_INTERVAL_SECONDS = 2
@@ -19,13 +20,18 @@ WATER_TOPIC = f"{PLANT_TOPIC}/waterPlant"
 
 
 def read_moisture():
-    """Return the raw 10-bit ADC reading. Higher values mean wetter soil."""
+    """Return the A0 signal as a percentage of the full ADC range."""
     import grovepi
 
     value = grovepi.analogRead(MOISTURE_PORT)
-    if not isinstance(value, int) or not 0 <= value <= 1023:
+    if type(value) is not int or not 0 <= value <= ADC_MAX:
         raise ValueError(f"Invalid moisture reading: {value}")
-    return value
+    return moisture_percent(value)
+
+
+def moisture_percent(raw):
+    """Scale a valid ADC reading to 0–100%, not volumetric water content."""
+    return round(100 * raw / ADC_MAX, 1)
 
 
 def read_fire():
@@ -75,15 +81,15 @@ def report_sensor(client, topic, field, value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mqtt", action="store_true", help="Enable MQTT.")
-    parser.add_argument("--simulate", action="store_true", help="Print sample sensor data.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mqtt", action="store_true", help="Enable MQTT.")
+    modes.add_argument("--simulate", action="store_true", help="Print sample sensor data.")
     args = parser.parse_args()
 
     if args.simulate:
-        if args.mqtt:
-            parser.error("Use MQTT mode on the Raspberry Pi with real sensors.")
         print("Simulation: showing one sample for each sensor.")
-        report_sensor(None, f"{PLANT_TOPIC}/soilSensor", "moisture", 422)
+        sample = moisture_percent(512)
+        report_sensor(None, f"{PLANT_TOPIC}/soilSensor", "moisture", sample)
         report_sensor(None, f"{PLANT_TOPIC}/onFire", "fire", False)
         return
 
