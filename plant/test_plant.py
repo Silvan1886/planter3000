@@ -72,13 +72,21 @@ class SensorTests(unittest.TestCase):
 
     def run_cycles(self, count=1):
         """Interrupt the loop after the requested number of sensor cycles."""
+        self.now = 0
+
+        def wait(timeout):
+            self.now += timeout
+            if self.now >= count * 2:
+                raise KeyboardInterrupt
+            raise plant.Empty
+
         with patch("sys.argv", ["plant.py", "--mqtt"]), patch.object(
             plant, "start_mqtt"
         ) as start, patch.object(
-            plant.time, "sleep", side_effect=[None] * (count - 1) + [KeyboardInterrupt]
-        ) as sleep:
+            plant.time, "monotonic", side_effect=lambda: self.now
+        ), patch.object(plant.Queue, "get", side_effect=wait) as get:
             plant.main()
-        self.assertEqual(sleep.call_args_list, [call(2)] * count)
+        self.assertEqual(get.call_args_list, [call(timeout=2)] * count)
         return start.return_value
 
     def test_sensor_payloads(self):
@@ -86,7 +94,8 @@ class SensorTests(unittest.TestCase):
         self.grove.analogRead.return_value = 700
         self.grove.digitalRead.return_value = 0
         client = self.run_cycles()
-        self.grove.pinMode.assert_called_once_with(2, "INPUT")
+        self.grove.pinMode.assert_any_call(2, "INPUT")
+        self.grove.pinMode.assert_any_call(3, "OUTPUT")
         soil, fire, _ = client.publish.call_args_list
         self.assertEqual(soil[0][0], "planter3000/1/1/soilSensor")
         self.assertEqual(json.loads(soil[0][1].decode("utf-8")), {"moisture": 68.4})
@@ -113,6 +122,83 @@ class SensorTests(unittest.TestCase):
         client.publish.return_value.wait_for_publish.assert_called_once_with(timeout=2)
         client.disconnect.assert_called_once_with()
         client.loop_stop.assert_called_once_with()
+
+
+class PumpTests(unittest.TestCase):
+    """Exercise the real MQTT callback and pump loop with a simulated clock."""
+
+    def setUp(self):
+        self.grove = Mock()
+        self.grove.analogRead.return_value = 500
+        self.grove.digitalRead.return_value = 1
+        self.now = 0
+        self.writes = []
+        self.grove.digitalWrite.side_effect = lambda pin, value: self.writes.append(
+            (self.now, pin, value)
+        )
+
+    def run_commands(self, commands, end):
+        """Deliver (arrival time, seconds) pairs while simulating queue timeouts."""
+        queue = plant.Queue(maxsize=1)
+        receive = queue.get
+
+        def wait(timeout):
+            deadline = self.now + timeout
+            if commands and commands[0][0] <= min(end, deadline):
+                self.now, seconds = commands.pop(0)
+                message = SimpleNamespace(
+                    topic=plant.WATER_TOPIC,
+                    retain=False,
+                    payload=json.dumps({"seconds": seconds}).encode(),
+                )
+                plant.handle_watering(None, queue, message)
+                return receive(block=False)
+            if deadline >= end:
+                self.now = end
+                raise KeyboardInterrupt
+            self.now = deadline
+            raise plant.Empty
+
+        with patch.dict("sys.modules", grovepi=self.grove), patch(
+            "sys.argv", ["plant.py", "--mqtt"]
+        ), patch.object(plant, "start_mqtt"), patch.object(
+            plant.time, "monotonic", side_effect=lambda: self.now
+        ), patch.object(plant, "Queue", return_value=queue), patch.object(
+            queue, "get", side_effect=wait
+        ):
+            plant.main()
+
+    def test_timing(self):
+        """Ignore overlap, keep polling sensors and accept a later fractional run."""
+        self.run_commands([(0.5, 3), (2, 3), (4, 0.25)], end=5)
+        self.assertEqual(
+            self.writes, [(0, 3, 0), (0.5, 3, 1), (3.5, 3, 0), (4, 3, 1), (4.25, 3, 0), (5, 3, 0)]
+        )
+        self.assertEqual(self.grove.analogRead.call_count, 3)
+
+    def test_interrupted_run(self):
+        """Stopping the service during watering must immediately drive D3 low."""
+        self.run_commands([(1, 3)], end=1.5)
+        self.assertEqual(self.writes, [(0, 3, 0), (1, 3, 1), (1.5, 3, 0)])
+
+    def test_invalid_requests(self):
+        """Ignore retained, misdirected, malformed or out-of-bounds commands."""
+        queue = plant.Queue(maxsize=1)
+        message = SimpleNamespace(topic=plant.WATER_TOPIC, retain=False)
+        for payload in [b"{", b"{}", b"[]", b"null"] + [
+            json.dumps({"seconds": value}).encode()
+            for value in (0, -1, 61, True, "3", None, float("nan"), float("inf"))
+        ]:
+            message.payload = payload
+            plant.handle_watering(None, queue, message)
+            self.assertTrue(queue.empty(), payload)
+        message.payload = b'{"seconds": 3}'
+        message.retain = True
+        plant.handle_watering(None, queue, message)
+        message.retain = False
+        message.topic = "planter3000/1/2/waterPlant"
+        plant.handle_watering(None, queue, message)
+        self.assertTrue(queue.empty())
 
 
 class MqttTests(unittest.TestCase):

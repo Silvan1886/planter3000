@@ -1,5 +1,5 @@
 [Unit]
-Description=Planter 3000 Plant Pi (soil and flame sensors to MQTT)
+Description=Planter 3000 Plant Pi (MQTT sensors and pump control)
 Wants=network-online.target
 After=network-online.target
 

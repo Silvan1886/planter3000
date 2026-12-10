@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Read soil moisture and flame status, optionally publishing both over MQTT."""
+"""Read plant sensors and control the pump from MQTT watering requests."""
 
 import argparse
 import json
 import time
+from queue import Empty, Full, Queue
 
 ADC_MAX = 1023  # GrovePi+ uses a 10-bit analog-to-digital converter.
 MOISTURE_PORT = 0  # Analog socket A0
 FLAME_PORT = 2  # Digital socket D2
+PUMP_PORT = 3  # Active-high pump driver on D3
+MAX_WATERING_SECONDS = 60
 READ_INTERVAL_SECONDS = 2
 
 BROKER_HOST = "172.16.33.53"
@@ -47,9 +50,22 @@ def read_fire():
 
 
 def handle_watering(client, userdata, message):
-    if message.topic == WATER_TOPIC and not message.retain:
-        # Pump control is handled separately. Ignore stale retained requests.
-        print("Pump disconnected. Watering request:", message.payload)
+    """Pass fresh commands to the main loop, which owns the GrovePi bus."""
+    if message.topic != WATER_TOPIC or message.retain:
+        return
+    try:
+        seconds = json.loads(message.payload)["seconds"]
+    except (ValueError, KeyError, TypeError):
+        print("Invalid watering request")
+        return
+    if type(seconds) not in (int, float) or not 0 < seconds <= MAX_WATERING_SECONDS:
+        print("Invalid watering duration")
+        return
+    try:
+        userdata.put_nowait((time.monotonic(), seconds))
+    except Full:
+        # Never build up a backlog of watering requests.
+        return
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -60,10 +76,11 @@ def on_connect(client, userdata, flags, reason_code, properties):
     client.publish(STATUS_TOPIC, "online", qos=1, retain=True)
 
 
-def start_mqtt():
+def start_mqtt(requests):
     import paho.mqtt.client as mqtt
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"plant-{ROOM_ID}-{PLANT_ID}")
+    client.user_data_set(requests)
     client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
     client.will_set(STATUS_TOPIC, "offline", qos=1, retain=True)
     client.on_connect = on_connect
@@ -78,6 +95,44 @@ def report_sensor(client, topic, field, value):
     print(topic, payload)
     if client is not None and client.is_connected():
         client.publish(topic, payload.encode("utf-8"))
+
+
+def run_sensors(client, requests, grovepi):
+    """Wake for the next sensor reading, pump deadline or incoming command."""
+    sensors = [
+        (f"{PLANT_TOPIC}/soilSensor", "moisture", read_moisture),
+        (f"{PLANT_TOPIC}/onFire", "fire", read_fire),
+    ]
+    next_read = time.monotonic()
+    stop_at = None
+    last_stop = 0
+    while True:
+        now = time.monotonic()
+        if stop_at is not None and now >= stop_at:
+            grovepi.digitalWrite(PUMP_PORT, 0)
+            last_stop = time.monotonic()
+            stop_at = None
+            print("Pump off")
+        if now >= next_read:
+            for topic, field, read_sensor in sensors:
+                try:
+                    value = read_sensor()
+                except (OSError, ValueError) as error:
+                    print(f"Could not read {field}: {error}")
+                    continue
+                report_sensor(client, topic, field, value)
+            next_read = time.monotonic() + READ_INTERVAL_SECONDS
+
+        deadline = next_read if stop_at is None else min(next_read, stop_at)
+        try:
+            received, seconds = requests.get(timeout=max(0, deadline - time.monotonic()))
+        except Empty:
+            continue
+        # Drop requests that arrived during a run, even if read after shutoff.
+        if stop_at is None and received >= last_stop:
+            grovepi.digitalWrite(PUMP_PORT, 1)
+            stop_at = time.monotonic() + seconds
+            print(f"Pump on for {seconds} s")
 
 
 def main():
@@ -102,24 +157,19 @@ def main():
         )
 
     grovepi.pinMode(FLAME_PORT, "INPUT")
-    sensors = [
-        (f"{PLANT_TOPIC}/soilSensor", "moisture", read_moisture),
-        (f"{PLANT_TOPIC}/onFire", "fire", read_fire),
-    ]
-    client = start_mqtt() if args.mqtt else None
+    requests = Queue(maxsize=1)
+    client = None
     try:
-        while True:
-            for topic, field, read_sensor in sensors:
-                try:
-                    value = read_sensor()
-                except (OSError, ValueError) as error:
-                    print(f"Could not read {field}: {error}")
-                    continue
-                report_sensor(client, topic, field, value)
-            time.sleep(READ_INTERVAL_SECONDS)
+        if args.mqtt:
+            grovepi.pinMode(PUMP_PORT, "OUTPUT")
+            grovepi.digitalWrite(PUMP_PORT, 0)
+            client = start_mqtt(requests)
+        run_sensors(client, requests, grovepi)
     except KeyboardInterrupt:
         print("Stopping sensor readings.")
     finally:
+        if args.mqtt:
+            grovepi.digitalWrite(PUMP_PORT, 0)
         # A clean disconnect suppresses the broker's Last Will.
         if client is not None:
             if client.is_connected():
