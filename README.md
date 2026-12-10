@@ -2,12 +2,12 @@ Planter 3000:
 
 Raspberry Pis: 
 
-| Pi        | Role           | IP address    | MAC address       | MQTT user |
-|-----------|----------------|---------------|-------------------|-----------|
-| Rot       | MQTT Broker Pi | 172.16.33.53  | b8:27:eb:f2:be:e7 | admin     |
-| Violet    | Server Pi      | 172.16.33.30  | b8:27:eb:51:a7:12 | server    |
-| Schwarz 1 | Room Pi        | 172.16.32.187 | b8:27:eb:6b:fb:c2 | room      |
-| Schwarz 2 | Plant Pi       | 172.16.32.170 | b8:27:eb:89:6b:85 | plant     |
+| Pi        | Role           | IP address    | MAC address       | MQTT user | Setup & service |
+|-----------|----------------|---------------|-------------------|-----------|-----------------|
+| Rot       | MQTT Broker Pi | 172.16.33.53  | b8:27:eb:f2:be:e7 | admin     | [broker/README.md](broker/README.md) |
+| Violet    | Server Pi      | 172.16.33.30  | b8:27:eb:51:a7:12 | server    | [server/README.md](server/README.md) |
+| Schwarz 1 | Room Pi        | 172.16.32.187 | b8:27:eb:6b:fb:c2 | room      | [room/README.md](room/README.md) |
+| Schwarz 2 | Plant Pi       | 172.16.32.170 | b8:27:eb:89:6b:85 | plant     | [plant/README.md](plant/README.md) |
 
 Basic idea: 
 - Moisture sensors in the plant pot, and if there is too little moisture, a pump supplies water. 
