@@ -1,7 +1,7 @@
 # Planter 3000 – Room Pi
 
 Runs on **Schwarz 1 (172.16.32.187)**. Reads the room sensors on the GrovePi and publishes them
-every 60 s to the broker on Rot (see [../broker](../broker/README.md)).
+every second to the broker on Rot (see [../broker](../broker/README.md)).
 
 ## Hardware
 
@@ -29,7 +29,7 @@ Shut the Pi down (`sudo halt`) before plugging sensors in or out.
 
 | Topic | Content |
 |---|---|
-| `planter3000/1/roomSensorData` | Sensor data (JSON, QoS 1), every 60 s |
+| `planter3000/1/roomSensorData` | Sensor data (JSON, QoS 1), every second (`PUBLISH_INTERVAL_S` in `config.py`) |
 | `planter3000/status/room` | `online` / `offline` (retained, Last Will) |
 
 Payload example:

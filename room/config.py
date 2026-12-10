@@ -4,7 +4,7 @@
 ROOM_NR = 1
 
 # How often the sensors are read and published [s]
-PUBLISH_INTERVAL_S = 60
+PUBLISH_INTERVAL_S = 1
 
 # MQTT broker (see ../broker)
 BROKER_HOST = "172.16.33.53"
