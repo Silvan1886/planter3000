@@ -12,3 +12,13 @@ The Plant Pi reads two GrovePi+ sensors every two seconds. It prints the reading
 In MQTT mode, the Pi reports `online` or `offline` on `planter3000/status/plant`. A message such as `{"seconds": 3}` on `planter3000/1/1/waterPlant` drives the active-high pump driver on **D3** HIGH for three seconds, then LOW. D3 starts LOW and returns LOW on normal shutdown.
 
 The Pi accepts positive durations up to 60 seconds. It ignores retained messages and requests received during watering. A new request after shutoff can start another run immediately. Connect D3 to the driver's control input and power the pump separately.
+
+## Emulating additional plants
+
+`emulate_plants.py` publishes synthetic soil moisture for the plants listed in its `PLANTS` constant and raises their moisture when a `waterPlant` command arrives. The default entries match the demo plants in `../server/config.json`.
+
+```bash
+python3 plant/emulate_plants.py
+```
+
+The emulator connects as the broker's `admin` user because it publishes for multiple rooms and plants. Adjust `PLANTS` and `server/config.json` together: a plant without a config entry still appears in the moisture graph, but it has no threshold line and receives no watering commands.

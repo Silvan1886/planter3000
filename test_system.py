@@ -150,3 +150,25 @@ class SystemTests(unittest.TestCase):
         point = gauge.data.data_points[0]
         self.assertEqual(point.value, 42)
         self.assertEqual(point.attributes, {"room": "1", "plant": "1"})
+
+    def test_moisture_threshold_gauge(self):
+        """Expose the configured thresholds with room and plant labels."""
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+
+        reader = InMemoryMetricReader()
+        with patch.object(telemetry, "OTLPMetricExporter"), patch.object(
+            telemetry, "PeriodicExportingMetricReader", return_value=reader
+        ):
+            metrics = telemetry.Telemetry()
+        self.addCleanup(metrics.shutdown)
+        metrics.record_thresholds({("1", "1"): 30.0, ("2", "1"): 45.0})
+        scope = reader.get_metrics_data().resource_metrics[0].scope_metrics[0]
+        gauge = next(m for m in scope.metrics if m.name == "planter3000.moisture.threshold")
+        points = sorted(
+            gauge.data.data_points,
+            key=lambda point: (point.attributes["room"], point.attributes["plant"]),
+        )
+        self.assertEqual(
+            [(p.attributes["room"], p.attributes["plant"], p.value) for p in points],
+            [("1", "1", 30.0), ("2", "1", 45.0)],
+        )

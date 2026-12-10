@@ -126,12 +126,15 @@ python3 main.py
 {
   "broker": { "host": "172.16.33.53", "port": 1883, "username": "server", "password": "planter" },
   "rooms": [
-    { "id": 1, "plants": [ { "id": 1, "moistureThreshold": 30 }, { "id": 2, "moistureThreshold": 30 } ] }
+    { "id": 1, "plants": [ { "id": 1, "moistureThreshold": 30 }, { "id": 2, "moistureThreshold": 30 }, { "id": 3, "moistureThreshold": 40 } ] },
+    { "id": 2, "plants": [ { "id": 1, "moistureThreshold": 45 } ] }
   ]
 }
 ```
 
 If the soil moisture of a configured plant drops below `moistureThreshold`, the server sends the command `{"seconds": 3}` to `planter3000/{roomNr}/{plantNr}/waterPlant`. Plants without an entry are only recorded in the metrics, not watered. A different configuration file can be passed as the first argument: `python3 main.py other-config.json`.
+
+The demo configuration also contains virtual plants that `plant/emulate_plants.py` can simulate. The emulator publishes synthetic soil moisture and raises it again when the server sends a watering command; configure its plants in the `PLANTS` constant. See [plant/README.md](plant/README.md).
 
 The server logs in to the broker as user `server` and publishes its own status to `planter3000/status/server` (retained, Last Will `offline`).
 
@@ -158,4 +161,4 @@ Links (on the server; from other devices, replace `localhost` with the server IP
 - Prometheus: <http://localhost:9090>
 - Grafana: <http://localhost:3000>
 
-In Grafana, add Prometheus as a data source with the URL `http://localhost:9090`. Prometheus shows e.g. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total`, `planter3000_status_online` (per MQTT user), `planter3000_watering_commands_total` (per room/plant) and – as soon as sensor data arrives – gauges per sensor field such as `planter3000_telemetry_soil_sensor_moisture` with the labels `room` and `plant`.
+In Grafana, add Prometheus as a data source with the URL `http://localhost:9090`. Prometheus shows e.g. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total`, `planter3000_status_online` (per MQTT user), `planter3000_watering_commands_total` (per room/plant) and – as soon as sensor data arrives – gauges per sensor field such as `planter3000_telemetry_soil_sensor_moisture` with the labels `room` and `plant`. The configured threshold per plant is exported as `planter3000_moisture_threshold` with the same labels; the dashboard uses it for per-plant threshold lines and the dry/wet status panel.

@@ -59,6 +59,7 @@ def setup_mqtt_client(broker, plants):
 
     # Avoid exporter retries if the broker is unreachable at startup.
     server_telemetry = Telemetry()
+    server_telemetry.record_thresholds(plants)
     mqtt_client.user_data_set(ServerState(server_telemetry, plants))
 
     mqtt_client.loop_start()

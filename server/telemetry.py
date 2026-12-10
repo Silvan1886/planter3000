@@ -50,6 +50,10 @@ class Telemetry:
             "planter3000.status.online",
             description="1 while the Pi (MQTT user) is online, 0 otherwise",
         )
+        self._moisture_threshold = meter.create_gauge(
+            "planter3000.moisture.threshold",
+            description="Configured soil moisture threshold per plant",
+        )
 
         # MQTT client metrics
         self._mqtt_connects = meter.create_counter(
@@ -113,6 +117,13 @@ class Telemetry:
 
     def record_status(self, user, online):
         self._status_online.set(1 if online else 0, {"user": str(user)})
+
+    def record_thresholds(self, plants):
+        """Publish the configured moisture threshold for every plant."""
+        for (room, plant), threshold in plants.items():
+            self._moisture_threshold.set(
+                float(threshold), {"room": str(room), "plant": str(plant)}
+            )
 
     # sensor metrics
 
