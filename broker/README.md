@@ -73,9 +73,9 @@ import paho.mqtt.client as mqtt
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="planter-plant")
 client.username_pw_set("plant", "planter")
-client.will_set("planter3000/status/plant", "offline", qos=1, retain=True)
+client.will_set("planter3000/status/plant", "offline", qos=0, retain=True)
 client.connect("172.16.33.53", 1883, keepalive=30)
-client.publish("planter3000/status/plant", "online", qos=1, retain=True)
+client.publish("planter3000/status/plant", "online", qos=0, retain=True)
 ```
 
 ## Operation
@@ -98,4 +98,6 @@ client.publish("planter3000/status/plant", "online", qos=1, retain=True)
 | Connected, but messages don't arrive | ACL denies the topic (MQTT 3.1.1 drops it silently) → check `acl` and the broker log |
 | Broker doesn't start after a change | Typo in `planter3000.conf`/`acl` → `journalctl -u mosquitto -n 30` |
 | Two clients keep disconnecting each other | Same `client_id` used twice → make it unique per Pi |
+| `bash: ./setup.sh: Permission denied` | File not executable after copying → `sudo bash setup.sh` |
+| `apt-get update`: `raspbian.raspberrypi.org ... 404 Not Found` | Raspbian Buster is end-of-life → `setup.sh` switches to `legacy.raspbian.org` automatically (manually: `sudo sed -i 's#raspbian.raspberrypi.org#legacy.raspbian.org#g' /etc/apt/sources.list`) |
 | `setup.sh: $'\r': command not found` | File has Windows line endings → `sed -i 's/\r$//' setup.sh acl planter3000.conf` |

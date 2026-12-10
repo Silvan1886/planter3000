@@ -2,53 +2,53 @@ Planter 3000:
 
 Raspberry Pis: 
 
-| Pi        | Rolle          | IP-Adresse    | MAC-Adresse       | MQTT User |
+| Pi        | Role           | IP address    | MAC address       | MQTT user |
 |-----------|----------------|---------------|-------------------|-----------|
 | Rot       | MQTT Broker Pi | 172.16.33.53  | b8:27:eb:f2:be:e7 | admin     |
 | Violet    | Server Pi      | 172.16.33.30  | b8:27:eb:51:a7:12 | server    |
 | Schwarz 1 | Room Pi        | 172.16.32.187 | b8:27:eb:6b:fb:c2 | room      |
 | Schwarz 2 | Plant Pi       | 172.16.32.170 | b8:27:eb:89:6b:85 | plant     |
 
-Grundidee: 
-- Feuchtigkeitssensoren im Pflanzentopf und bei zu wenig Feuchtigkeit wird mit einer Pumpe Wasser gegeben. 
+Basic idea: 
+- Moisture sensors in the plant pot, and if there is too little moisture, a pump supplies water. 
 
-- Pro Pflanze 1 Raspy der Feuchtigkeitssensor und Pumpe kontrolliert
-	Daten werden über MQTT an den "Server" geschickt. 
-	Der Server entscheidet basierend auf seinen Daten ob Wasser gegeben werden muss. 
+- 1 Raspy per plant that controls the moisture sensor and pump
+	Data is sent to the "server" via MQTT. 
+	The server decides based on its data whether the plant needs water. 
 	
-- Pro Raum 1 Raspy der die Luftfeuchtigkeit und Temperatur ausliest. 
-	Daten werden auch über MQTT an den "Server" geschickt. 
-	Daten beinflussen evtl. Entscheidung ob Wasser gegeben wird. 
+- 1 Raspy per room that reads the humidity and temperature. 
+	Data is also sent to the "server" via MQTT. 
+	Data may influence the decision whether to water. 
 	
-- Pro Anlage 1 "Server" der die Daten empfängt.
-	Sendet Wassergeben Request.
-	Stellt Daten in Webinterface dar.
-		Evtl. Vibecode oder Opentelemetry
+- 1 "server" per installation that receives the data.
+	Sends watering requests.
+	Displays data in a web interface.
+		Possibly vibe code or OpenTelemetry
 
-- MQTT Broker
-	Mosquitto auf Rot (172.16.33.53), Port 1883
-	Login pro Pi mit eigenem MQTT User, Zugriffsrechte pro Topic (ACL)
-	Setup und Konfiguration: siehe [broker/README.md](broker/README.md)
+- MQTT broker
+	Mosquitto on Rot (172.16.33.53), port 1883
+	Each Pi logs in with its own MQTT user, access rights per topic (ACL)
+	Setup and configuration: see [broker/README.md](broker/README.md)
 
 Material: 
-- Mind. 4 Raspberry Pis
-- 2x Feuchtigkeitssensor
-- 2x Pumpe + Behälter
-- 1x Lichtsensor
-- 1x Temperatursensor
-- 1x Luftfeuchtigkeitssensor
+- At least 4 Raspberry Pis
+- 2x moisture sensor
+- 2x pump + container
+- 1x light sensor
+- 1x temperature sensor
+- 1x humidity sensor
 	
 	
-MQTT Topics
+MQTT topics
 
-Daten an Server schicken: 
+Sending data to the server: 
 ```
 	planter3000/{roomNr}/{plantNr}/soilSensor
 	planter3000/{roomNr}/{plantNr}/onFire
 	planter3000/{roomNr}/roomSensorData
 ```
 
-Status pro Pi (online / offline, retained, Last Will): 
+Status per Pi (online / offline, retained, Last Will): 
 ```
 	planter3000/status/{mqttUser}
 ```
@@ -63,53 +63,53 @@ server subscribes to:
 ```
 	
 	
-Server schickt Daten: 
+Server sends data: 
 	planter3000/{roomNr}/{plantNr}/waterPlant
 
 
-Datenformat (MQTT-Payload)
+Data format (MQTT payload)
 
-Alle Sensor-Payloads sind ein JSON-Objekt (UTF-8) mit Feldnamen als Schlüssel und Zahlen (oder Booleans für `onFire`) als Werten:
+All sensor payloads are a JSON object (UTF-8) with field names as keys and numbers (or booleans for `onFire`) as values:
 
 ```json
 {"moisture": 42}
-{"temperature": 21.5, "humidity": 55}
+{"temperature": 21.3, "humidity": 36.9, "sunlight": 0.02, "pressure": 980.86, "timestamp": "2026-12-03T14:53:34+00:00"}
 {"fire": true}
 ```
 
-Zahlen werden als Float übernommen, Booleans als 1/0; andere Werte und Payloads, die keine JSON-Objekte sind, werden verworfen. Jedes Feld wird als Gauge `planter3000_telemetry_{sensor}_{feld}` exportiert, mit Label `room` und – bei Pflanzentopics – `plant`.
+Numbers are taken as floats, booleans as 1/0; other values and payloads that are not JSON objects are discarded. Each field is exported as a gauge `planter3000_telemetry_{sensor}_{field}`, with the label `room` and – for plant topics – `plant`.
 
 | Topic | Payload |
 |---|---|
-| `planter3000/{roomNr}/{plantNr}/soilSensor` | JSON mit einem Feld, dessen Name `moist` enthält (z. B. `moisture`, Gross-/Kleinschreibung egal) |
-| `planter3000/{roomNr}/roomSensorData` | JSON mit beliebigen numerischen Feldern (z. B. `temperature`, `humidity`) |
-| `planter3000/{roomNr}/{plantNr}/onFire` | JSON, z. B. `{"fire": true}` |
-| `planter3000/status/{mqttUser}` | reiner Text `online` oder `offline` (retained, Last Will) |
+| `planter3000/{roomNr}/{plantNr}/soilSensor` | `moisture` as a percentage of the measuring range (raw value × 100 / 1023). [Plant Pi](plant/README.md) |
+| `planter3000/{roomNr}/roomSensorData` | JSON with any numeric fields (e.g. `temperature`, `humidity`) |
+| `planter3000/{roomNr}/{plantNr}/onFire` | JSON, e.g. `{"fire": true}` |
+| `planter3000/status/{mqttUser}` | plain text `online` or `offline` (retained, Last Will) |
 
-Für die Bewässerung zählt nur das Bodenfeuchtefeld; Raum- und Feuer-Daten werden ausschliesslich als Metriken erfasst. Liegt die Bodenfeuchte unter `moistureThreshold` aus `config.json`, sendet der Server `{"seconds": 3}` (JSON) auf `planter3000/{roomNr}/{plantNr}/waterPlant` (QoS 1, nicht retained). Es gibt keine Sperrzeit: Jede Sensor-Nachricht unterhalb der Schwelle löst einen Befehl aus.
+Only the soil moisture field counts for watering; room and fire data are recorded solely as metrics. If the soil moisture is below `moistureThreshold` from `config.json`, the server sends `{"seconds": 3}` (JSON) to `planter3000/{roomNr}/{plantNr}/waterPlant` (QoS 0, not retained). There is no cooldown period: every sensor message below the threshold triggers a command.
 
-Beispiel:
+Example:
 ```
 planter3000/1/1/soilSensor    {"moisture": 18}
 planter3000/1/1/waterPlant    {"seconds": 3}
 ```
 
 
-Webinterface mit Prometheus / Grafana
-	"Server" sendet Daten über Opentelemetry an ein Grafana Dashboard welches auf dem Server gehostet ist. 
+Web interface with Prometheus / Grafana
+	The "server" sends data via OpenTelemetry to a Grafana dashboard hosted on the server. 
 
 
 ## Server Setup
 
-Der Server ist die Python-Anwendung in `server/`. Er abonniert die MQTT-Topics, entscheidet anhand der Bodenfeuchte, ob eine Pflanze Wasser braucht, sendet dafür einen `waterPlant`-Befehl und exportiert Server- und Sensormetriken per OTLP an Prometheus.
+The server is the Python application in `server/`. It subscribes to the MQTT topics, decides based on the soil moisture whether a plant needs water, sends a `waterPlant` command if so, and exports server and sensor metrics to Prometheus via OTLP.
 
-Voraussetzungen:
+Requirements:
 - Python 3
-- Erreichbarer MQTT-Broker; Host, Port, Login und die Pflanzen stehen in `server/config.json`
-- Prometheus mit OTLP-Receiver
-- Grafana mit Prometheus als Datenquelle
+- A reachable MQTT broker; host, port, login and the plants are defined in `server/config.json`
+- Prometheus with OTLP receiver
+- Grafana with Prometheus as a data source
 
-Starten:
+Starting:
 ```bash
 cd server
 python3 -m venv .venv
@@ -118,9 +118,9 @@ pip install -r requirements.txt
 python3 main.py
 ```
 
-### Konfiguration
+### Configuration
 
-`server/config.json` enthält den Broker-Zugang (User `server`, Passwort gemäss Broker-Setup) und pro Raum die Pflanzen mit ihrer Bewässerungsschwelle:
+`server/config.json` contains the broker access (user `server`, password as set in the broker setup) and, for each room, the plants with their watering threshold:
 
 ```json
 {
@@ -131,11 +131,11 @@ python3 main.py
 }
 ```
 
-Sinkt die Bodenfeuchte einer konfigurierten Pflanze unter `moistureThreshold`, sendet der Server auf `planter3000/{roomNr}/{plantNr}/waterPlant` den Befehl `{"seconds": 3}`. Pflanzen ohne Eintrag werden nur in den Metriken erfasst, nicht bewässert. Ein anderes Konfigurationsfile kann als erstes Argument übergeben werden: `python3 main.py other-config.json`.
+If the soil moisture of a configured plant drops below `moistureThreshold`, the server sends the command `{"seconds": 3}` to `planter3000/{roomNr}/{plantNr}/waterPlant`. Plants without an entry are only recorded in the metrics, not watered. A different configuration file can be passed as the first argument: `python3 main.py other-config.json`.
 
-Der Server meldet sich am Broker als User `server` an und veröffentlicht seinen eigenen Status unter `planter3000/status/server` (retained, Last Will `offline`).
+The server logs in to the broker as user `server` and publishes its own status to `planter3000/status/server` (retained, Last Will `offline`).
 
-Prometheus mit OTLP-Receiver starten (unterstützt ab Version 2.47):
+Start Prometheus with the OTLP receiver (supported from version 2.47):
 ```bash
 # Prometheus 3.x
 prometheus --config.file=prometheus.yml --web.enable-otlp-receiver
@@ -144,19 +144,18 @@ prometheus --config.file=prometheus.yml --web.enable-otlp-receiver
 prometheus --config.file=prometheus.yml --enable-feature=otlp-write-receiver
 ```
 
-Ältere Versionen (z. B. das Debian-Paket 2.42) unterstützen OTLP nicht und müssen aktualisiert werden.
+Older versions (e.g. the Debian package 2.42) do not support OTLP and must be updated.
 
-`--config.file` verweist auf die Prometheus-Konfiguration (Standard: `prometheus.yml` im aktuellen Verzeichnis). Für den Planter3000 sind keine Scrape-Jobs nötig, da die Metriken per OTLP gepusht werden; eine minimale Datei reicht:
+`--config.file` points to the Prometheus configuration (default: `prometheus.yml` in the current directory). The Planter3000 needs no scrape jobs because the metrics are pushed via OTLP; a minimal file is enough:
 ```yaml
 global:
   scrape_interval: 15s
 ```
 
-Die Metriken werden alle 10 Sekunden an `http://localhost:9090/api/v1/otlp/v1/metrics` gesendet; die URL kann mit `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` überschrieben werden.
+The metrics are sent to `http://localhost:9090/api/v1/otlp/v1/metrics` every 10 seconds; the URL can be overridden with `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`.
 
-Links (auf dem Server; von anderen Geräten `localhost` durch die Server-IP ersetzen):
+Links (on the server; from other devices, replace `localhost` with the server IP):
 - Prometheus: <http://localhost:9090>
 - Grafana: <http://localhost:3000>
 
-In Grafana Prometheus als Datenquelle mit der URL `http://localhost:9090` eintragen. In Prometheus erscheinen z. B. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total`, `planter3000_status_online` (pro MQTT-User), `planter3000_watering_commands_total` (pro Raum/Pflanze) und – sobald Sensordaten eintreffen – pro Sensorfeld Gauges wie `planter3000_telemetry_soil_sensor_moisture` mit den Labels `room` und `plant`.
-
+In Grafana, add Prometheus as a data source with the URL `http://localhost:9090`. Prometheus shows e.g. `planter3000_mqtt_connected`, `planter3000_mqtt_messages_received_total`, `planter3000_status_online` (per MQTT user), `planter3000_watering_commands_total` (per room/plant) and – as soon as sensor data arrives – gauges per sensor field such as `planter3000_telemetry_soil_sensor_moisture` with the labels `room` and `plant`.

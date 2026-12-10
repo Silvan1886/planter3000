@@ -1,0 +1,20 @@
+# systemd service: starts the Room Pi script at boot and restarts it if it crashes.
+# Install: sudo cp planter-room.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now planter-room
+# Paths assume the repo is cloned to /home/pi/planter3000 and the lab venv /home/pi/venv_iot1.
+
+[Unit]
+Description=Planter 3000 Room Pi (sensors -> MQTT)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/planter3000/room
+ExecStart=/home/pi/venv_iot1/bin/python room_pi.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

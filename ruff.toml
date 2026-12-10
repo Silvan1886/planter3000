@@ -1,0 +1,8 @@
+line-length = 100
+target-version = "py37"
+
+[lint]
+extend-select = ["I", "UP032"]
+
+[lint.isort]
+known-first-party = ["bme280", "config", "i2c", "si1145", "telemetry"]
