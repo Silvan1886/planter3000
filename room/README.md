@@ -29,8 +29,8 @@ Shut the Pi down (`sudo halt`) before plugging sensors in or out.
 
 | Topic | Content |
 |---|---|
-| `planter3000/1/roomSensorData` | Sensor data (JSON, QoS 1), every second (`PUBLISH_INTERVAL_S` in `config.py`) |
-| `planter3000/status/room` | `online` / `offline` (retained, Last Will) |
+| `planter3000/1/roomSensorData` | Sensor data (JSON, QoS 0), every second (`PUBLISH_INTERVAL_S` in `config.py`) |
+| `planter3000/status/room` | `online` / `offline` (QoS 0, retained, Last Will) |
 
 Payload example:
 
@@ -44,7 +44,7 @@ Payload example:
 | `humidity` | % | DHT22 (BME280 if the DHT22 read fails) |
 | `sunlight` | UV index (0–11+) | SI1145 – close to 0 indoors under lamps, only real daylight raises it |
 | `pressure` | hPa | BME280 |
-| `timestamp` | ISO 8601, UTC | Measurement time – messages queued during a broker outage keep their original time |
+| `timestamp` | ISO 8601, UTC | Measurement time (UTC) |
 
 - If a sensor fails or is unplugged, its value is `null`; the other values are still published.
   The sensor is re-initialized automatically on the next cycle.

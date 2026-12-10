@@ -189,7 +189,7 @@ def main():
     if not args.dry_run:
         client = create_mqtt_client()
         if not connected.wait(10):
-            log.warning("broker not reachable yet, data will be queued until it is")
+            log.warning("broker not reachable yet, readings are dropped until it is (QoS 0)")
 
     if client is not None:
         log.info("publishing to %s every %d s", config.TOPIC_DATA, config.PUBLISH_INTERVAL_S)

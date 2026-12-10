@@ -118,7 +118,7 @@ class SensorTests(unittest.TestCase):
         self.grove.analogRead.return_value = 0
         self.grove.digitalRead.return_value = 1
         client = self.run_cycles()
-        client.publish.assert_called_with("planter3000/status/plant", "offline", qos=1, retain=True)
+        client.publish.assert_called_with("planter3000/status/plant", "offline", qos=0, retain=True)
         client.publish.return_value.wait_for_publish.assert_called_once_with(timeout=2)
         client.disconnect.assert_called_once_with()
         client.loop_stop.assert_called_once_with()
@@ -206,9 +206,9 @@ class MqttTests(unittest.TestCase):
         """Subscribe to watering requests and retain online status on connection."""
         client = Mock()
         plant.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
-        client.subscribe.assert_called_once_with("planter3000/1/1/waterPlant")
+        client.subscribe.assert_called_once_with("planter3000/1/1/waterPlant", qos=0)
         client.publish.assert_called_once_with(
-            "planter3000/status/plant", "online", qos=1, retain=True
+            "planter3000/status/plant", "online", qos=0, retain=True
         )
 
     def test_refused_connection(self):

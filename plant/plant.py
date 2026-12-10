@@ -22,6 +22,7 @@ PLANT_ID = 1
 PLANT_TOPIC = f"planter3000/{ROOM_ID}/{PLANT_ID}"
 STATUS_TOPIC = f"planter3000/status/{MQTT_USER}"
 WATER_TOPIC = f"{PLANT_TOPIC}/waterPlant"
+QOS = 0  # fire and forget for all MQTT traffic
 
 
 def read_moisture():
@@ -72,8 +73,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code.is_failure:
         print("MQTT connection failed:", reason_code)
         return
-    client.subscribe(WATER_TOPIC)
-    client.publish(STATUS_TOPIC, "online", qos=1, retain=True)
+    client.subscribe(WATER_TOPIC, qos=QOS)
+    client.publish(STATUS_TOPIC, "online", qos=QOS, retain=True)
 
 
 def start_mqtt(requests):
@@ -82,7 +83,7 @@ def start_mqtt(requests):
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"plant-{ROOM_ID}-{PLANT_ID}")
     client.user_data_set(requests)
     client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
-    client.will_set(STATUS_TOPIC, "offline", qos=1, retain=True)
+    client.will_set(STATUS_TOPIC, "offline", qos=QOS, retain=True)
     client.on_connect = on_connect
     client.on_message = handle_watering
     client.connect_async(BROKER_HOST, BROKER_PORT)
@@ -94,7 +95,7 @@ def report_sensor(client, topic, field, value):
     payload = json.dumps({field: value})
     print(topic, payload)
     if client is not None and client.is_connected():
-        client.publish(topic, payload.encode("utf-8"))
+        client.publish(topic, payload.encode("utf-8"), qos=QOS)
 
 
 def run_sensors(client, requests, grovepi):
@@ -173,7 +174,7 @@ def main():
         # A clean disconnect suppresses the broker's Last Will.
         if client is not None:
             if client.is_connected():
-                status = client.publish(STATUS_TOPIC, "offline", qos=1, retain=True)
+                status = client.publish(STATUS_TOPIC, "offline", qos=QOS, retain=True)
                 status.wait_for_publish(timeout=2)
             client.disconnect()
             client.loop_stop()

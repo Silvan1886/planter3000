@@ -13,7 +13,7 @@ MQTT_USER = "room"
 MQTT_PASSWORD = "planter"
 MQTT_CLIENT_ID = f"planter-room-{ROOM_NR}"
 MQTT_KEEPALIVE_S = 30
-MQTT_QOS = 1
+MQTT_QOS = 0  # fire and forget: lost messages are replaced by the next reading
 
 # Topics (must match ../broker/acl)
 TOPIC_DATA = f"planter3000/{ROOM_NR}/roomSensorData"

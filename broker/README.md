@@ -73,9 +73,9 @@ import paho.mqtt.client as mqtt
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="planter-plant")
 client.username_pw_set("plant", "planter")
-client.will_set("planter3000/status/plant", "offline", qos=1, retain=True)
+client.will_set("planter3000/status/plant", "offline", qos=0, retain=True)
 client.connect("172.16.33.53", 1883, keepalive=30)
-client.publish("planter3000/status/plant", "online", qos=1, retain=True)
+client.publish("planter3000/status/plant", "online", qos=0, retain=True)
 ```
 
 ## Operation

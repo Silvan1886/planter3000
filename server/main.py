@@ -13,8 +13,7 @@ from telemetry import Telemetry
 
 CLIENT_ID = "planter3000-server"
 CONNECTION_KEEPALIVE = 60  # unit is seconds
-QUALITY_OF_SERVICE = 0
-COMMAND_QOS = 1
+QUALITY_OF_SERVICE = 0  # all subscriptions, commands and status messages
 WATERING_SECONDS = 3
 
 # Topics of the Planter3000 system (see README.md)
@@ -42,7 +41,7 @@ def setup_mqtt_client(broker, plants):
     mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=CLIENT_ID)
     mqtt_client.username_pw_set(broker["username"], broker["password"])
     # Last Will: the broker publishes "offline" if the server drops out.
-    mqtt_client.will_set(STATUS_TOPIC, "offline", qos=COMMAND_QOS, retain=True)
+    mqtt_client.will_set(STATUS_TOPIC, "offline", qos=QUALITY_OF_SERVICE, retain=True)
 
     mqtt_client.on_connect = on_mqtt_connect
     mqtt_client.on_publish = on_mqtt_publish
@@ -91,7 +90,7 @@ def on_mqtt_connect(client, userdata, flags, rc, properties=None):
         return
 
     userdata.telemetry.record_mqtt_connect()
-    client.publish(STATUS_TOPIC, "online", qos=COMMAND_QOS, retain=True)
+    client.publish(STATUS_TOPIC, "online", qos=QUALITY_OF_SERVICE, retain=True)
     client.subscribe(SUBSCRIPTIONS)
 
 
@@ -141,7 +140,7 @@ def water_plant(client, userdata, room, plant, measurements):
     client.publish(
         f"{TOPIC_PREFIX}/{room}/{plant}/waterPlant",
         json.dumps({"seconds": WATERING_SECONDS}),
-        qos=COMMAND_QOS,
+        qos=QUALITY_OF_SERVICE,
     )
     userdata.telemetry.record_watering(room, plant)
 
@@ -220,7 +219,7 @@ def main():
         # A clean disconnect suppresses the broker's Last Will.
         try:
             if mqtt_client.is_connected():
-                status = mqtt_client.publish(STATUS_TOPIC, "offline", qos=COMMAND_QOS, retain=True)
+                status = mqtt_client.publish(STATUS_TOPIC, "offline", qos=QUALITY_OF_SERVICE, retain=True)
                 status.wait_for_publish(timeout=2)
         finally:
             mqtt_client.disconnect()

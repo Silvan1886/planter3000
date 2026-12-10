@@ -28,7 +28,7 @@ class SystemTests(unittest.TestCase):
         self.metrics = Mock()
         self.state = server.ServerState(self.metrics, {("1", "1"): 30})
 
-    def deliver(self, topic, payload):
+    def deliver(self, topic, payload, qos=0, retain=False):
         message = SimpleNamespace(topic=topic, payload=payload)
         server.on_mqtt_message(self.client, self.state, message)
 
@@ -43,7 +43,7 @@ class SystemTests(unittest.TestCase):
                 "moisture",
                 plant.moisture_percent(raw),
             )
-        self.client.publish.assert_called_once_with(plant.WATER_TOPIC, '{"seconds": 3}', qos=1)
+        self.client.publish.assert_called_once_with(plant.WATER_TOPIC, '{"seconds": 3}', qos=0)
         self.metrics.record_watering.assert_called_once_with("1", "1")
 
     def test_invalid_soil(self):
@@ -121,7 +121,7 @@ class SystemTests(unittest.TestCase):
         ), patch.object(server.time, "sleep", side_effect=KeyboardInterrupt):
             server.main()
         self.client.publish.assert_called_once_with(
-            server.STATUS_TOPIC, "offline", qos=1, retain=True
+            server.STATUS_TOPIC, "offline", qos=0, retain=True
         )
         self.client.disconnect.assert_called_once_with()
         self.metrics.shutdown.assert_called_once_with()

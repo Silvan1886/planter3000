@@ -86,7 +86,7 @@ Numbers are taken as floats, booleans as 1/0; other values and payloads that are
 | `planter3000/{roomNr}/{plantNr}/onFire` | JSON, e.g. `{"fire": true}` |
 | `planter3000/status/{mqttUser}` | plain text `online` or `offline` (retained, Last Will) |
 
-Only the soil moisture field counts for watering; room and fire data are recorded solely as metrics. If the soil moisture is below `moistureThreshold` from `config.json`, the server sends `{"seconds": 3}` (JSON) to `planter3000/{roomNr}/{plantNr}/waterPlant` (QoS 1, not retained). There is no cooldown period: every sensor message below the threshold triggers a command.
+Only the soil moisture field counts for watering; room and fire data are recorded solely as metrics. If the soil moisture is below `moistureThreshold` from `config.json`, the server sends `{"seconds": 3}` (JSON) to `planter3000/{roomNr}/{plantNr}/waterPlant` (QoS 0, not retained). There is no cooldown period: every sensor message below the threshold triggers a command.
 
 Example:
 ```
