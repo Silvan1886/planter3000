@@ -64,14 +64,15 @@ i2cdetect -y 1
 On Raspbian Buster, `apt` first needs the package source fix from
 [../broker/README.md](../broker/README.md#troubleshooting) (`legacy.raspbian.org`).
 
-**2. Copy the code to the Pi** (from the `planter3000` folder on your PC):
+**2. Clone the repo on the Pi** (`ssh pi@172.16.32.187`):
 
 ```bash
-ssh pi@172.16.32.187 "mkdir -p ~/planter3000"
-scp -r room pi@172.16.32.187:~/planter3000/
+git clone https://github.com/Silvan1886/planter3000.git ~/planter3000
 ```
 
-(or `git clone` the repo on the Pi to `~/planter3000`)
+If `git` is missing: `sudo apt install -y git` (on Raspbian Buster first apply the package source fix
+from [../broker/README.md](../broker/README.md#troubleshooting)).
+If `~/planter3000` already exists from an earlier copy, rename it first: `mv ~/planter3000 ~/planter3000.old`.
 
 **3. Install the Python packages** into the lab venv (`grovepi` is already installed there):
 
@@ -95,17 +96,64 @@ Watch the data arrive on the broker Pi:
 mosquitto_sub -h localhost -u admin -P planter -t 'planter3000/#' -v
 ```
 
-**5. Run as a service** (starts at boot, restarts after a crash):
+**5. Run it as a service:** see [Service](#service) below.
+
+## Service
+
+`planter-room.service` expects the code in `/home/pi/planter3000/room` and the lab venv in `/home/pi/venv_iot1`.
+Adjust the paths in the file if yours differ.
+
+### 1. Start the service
+
+Install the service file (once, and again whenever it changes):
 
 ```bash
+cd ~/planter3000/room
 sudo cp planter-room.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now planter-room
-journalctl -u planter-room -f        # live log
 ```
 
-The service expects the code in `/home/pi/planter3000/room` and the venv in `/home/pi/venv_iot1`.
-Adjust the paths in `planter-room.service` if yours differ.
+Start and stop it. It runs in the background until you stop it or the Pi reboots:
+
+```bash
+sudo systemctl start planter-room
+sudo systemctl stop planter-room
+sudo systemctl status planter-room
+journalctl -u planter-room -f        # live log, Ctrl+C to exit
+```
+
+### 2. Start automatically at boot
+
+```bash
+sudo systemctl enable planter-room         # start at every boot
+sudo systemctl enable --now planter-room   # start at every boot and start it right now
+sudo systemctl disable planter-room        # no longer start at boot
+systemctl is-enabled planter-room          # check
+```
+
+The service is also restarted automatically 10 s after a crash.
+
+### 3. After a code update
+
+1. Pull the new code on the Pi:
+   ```bash
+   cd ~/planter3000
+   git pull
+   ```
+   If `git pull` refuses because of local changes on the Pi, discard them with `git checkout -- .`
+   (or keep them with `git stash`) and pull again. Make permanent changes in the repo, not on the Pi.
+2. If `requirements.txt` changed:
+   ```bash
+   source ~/venv_iot1/bin/activate && pip install -r ~/planter3000/room/requirements.txt
+   ```
+3. If `planter-room.service` changed: copy it again and run `sudo systemctl daemon-reload` (see step 1).
+4. Restart:
+   ```bash
+   sudo systemctl restart planter-room
+   journalctl -u planter-room -f
+   ```
+
+If you run it by hand instead (`python room_pi.py`), stop it with Ctrl+C and start it again.
 
 ## Troubleshooting
 

@@ -24,19 +24,20 @@ Anything not listed in `acl` is denied.
 
 ## Setup
 
-**1. Copy this directory to the broker Pi** (from the `planter3000` folder on your PC):
+**1. Clone the repo on the Pi** (`ssh pi@172.16.33.53`):
 
 ```bash
-scp -r broker pi@172.16.33.53:~/planter-broker
+git clone https://github.com/Silvan1886/planter3000.git ~/planter3000
 ```
 
-(or `git clone` the repo directly on the Pi)
+If `git` is missing: `sudo apt install -y git` (on Raspbian Buster first apply the package source fix
+from [Troubleshooting](#troubleshooting)).
+If `~/planter3000` already exists from an earlier copy, rename it first: `mv ~/planter3000 ~/planter3000.old`.
 
 **2. Run the setup script on the Pi:**
 
 ```bash
-ssh pi@172.16.33.53
-cd ~/planter-broker
+cd ~/planter3000/broker
 sudo bash setup.sh
 ```
 
@@ -78,15 +79,59 @@ client.connect("172.16.33.53", 1883, keepalive=30)
 client.publish("planter3000/status/plant", "online", qos=0, retain=True)
 ```
 
-## Operation
+## Service
 
-| Task | Command |
-|---|---|
-| Status | `sudo systemctl status mosquitto` |
-| Restart | `sudo systemctl restart mosquitto` |
-| Live log | `sudo tail -f /var/log/mosquitto/mosquitto.log` |
-| Error on start | `sudo journalctl -u mosquitto -n 30` |
-| Is it listening? | `sudo ss -tlnp \| grep 1883` |
+The broker runs as the system service `mosquitto`. `setup.sh` installs it and already
+enables the start at boot, so after a reboot the broker is running without doing anything.
+You do **not** need to run `setup.sh` again to start it.
+
+### 1. Start the service
+
+```bash
+sudo systemctl start mosquitto
+sudo systemctl stop mosquitto
+sudo systemctl restart mosquitto
+sudo systemctl status mosquitto                # "active (running)"
+sudo tail -f /var/log/mosquitto/mosquitto.log  # live log (connects, disconnects, ACL denials)
+sudo journalctl -u mosquitto -n 30             # error messages if it does not start
+sudo ss -tlnp | grep 1883                      # is it listening?
+```
+
+### 2. Start automatically at boot
+
+Already done by `setup.sh`. To change it:
+
+```bash
+sudo systemctl enable mosquitto         # start at every boot
+sudo systemctl enable --now mosquitto   # start at every boot and start it right now
+sudo systemctl disable mosquitto        # no longer start at boot
+systemctl is-enabled mosquitto          # check
+```
+
+### 3. After a code update
+
+The broker has no Python code, only `planter3000.conf`, `acl` and the users in `setup.sh`.
+
+1. Pull the new code on the Pi:
+   ```bash
+   cd ~/planter3000
+   git pull
+   ```
+   If `git pull` refuses because of local changes on the Pi, discard them with `git checkout -- .`
+   (or keep them with `git stash`) and pull again. Make permanent changes in the repo, not on the Pi.
+2. Run the setup script again. It installs the new files, recreates the users and restarts the broker:
+   ```bash
+   cd ~/planter3000/broker
+   sudo bash setup.sh
+   ```
+   Users that were added by hand on the Pi are removed, because the password file is recreated.
+
+If only `acl` changed, this is enough instead of step 2:
+
+```bash
+sudo install -o mosquitto -g mosquitto -m 600 ~/planter3000/broker/acl /etc/mosquitto/acl
+sudo systemctl restart mosquitto
+```
 
 ## Troubleshooting
 

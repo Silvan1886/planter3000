@@ -1,0 +1,21 @@
+# systemd service: runs the Planter 3000 server in the background.
+# Install: sudo cp planter-server.service /etc/systemd/system/ && sudo systemctl daemon-reload
+# Paths assume the repo is in /home/pi/planter3000 and the venv in server/.venv (see README.md).
+
+[Unit]
+Description=Planter 3000 Server (MQTT -> watering decisions + metrics)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/planter3000/server
+ExecStart=/home/pi/planter3000/server/.venv/bin/python main.py
+Environment=PYTHONUNBUFFERED=1
+# main.py publishes "offline" and flushes the metrics on Ctrl+C (SIGINT)
+KillSignal=SIGINT
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
