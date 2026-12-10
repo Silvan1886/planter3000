@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Read soil moisture and flame status, optionally publishing both over MQTT."""
+
 import argparse
 import json
 import time
@@ -46,7 +48,7 @@ def read_fire():
 
 def handle_watering(client, userdata, message):
     if message.topic == WATER_TOPIC and not message.retain:
-        # TODO
+        # Pump control is handled separately. Ignore stale retained requests.
         print("Pump disconnected. Watering request:", message.payload)
 
 
@@ -61,8 +63,7 @@ def on_connect(client, userdata, flags, reason_code, properties):
 def start_mqtt():
     import paho.mqtt.client as mqtt
 
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
-                         client_id=f"plant-{ROOM_ID}-{PLANT_ID}")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"plant-{ROOM_ID}-{PLANT_ID}")
     client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
     client.will_set(STATUS_TOPIC, "offline", qos=1, retain=True)
     client.on_connect = on_connect
@@ -96,7 +97,9 @@ def main():
     try:
         import grovepi
     except ImportError as error:
-        parser.exit(1, f"GrovePi driver unavailable ({error}). Set up GrovePi+ or use --simulate.\n")
+        parser.exit(
+            1, f"GrovePi driver unavailable ({error}). Set up GrovePi+ or use --simulate.\n"
+        )
 
     grovepi.pinMode(FLAME_PORT, "INPUT")
     sensors = [
@@ -117,6 +120,7 @@ def main():
     except KeyboardInterrupt:
         print("Stopping sensor readings.")
     finally:
+        # A clean disconnect suppresses the broker's Last Will.
         if client is not None:
             if client.is_connected():
                 status = client.publish(STATUS_TOPIC, "offline", qos=1, retain=True)

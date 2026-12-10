@@ -2,3 +2,4 @@
 broker/** text eol=lf
 room/** text eol=lf
 plant/** text eol=lf
+server/** text eol=lf

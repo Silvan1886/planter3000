@@ -25,8 +25,14 @@ class SensorTests(unittest.TestCase):
 
     def test_scale(self):
         """Map ADC endpoints and Seeed's reference readings to one decimal place."""
-        for raw, expected in [(0, 0.0), (300, 29.3), (512, 50.0),
-                              (700, 68.4), (950, 92.9), (1023, 100.0)]:
+        for raw, expected in [
+            (0, 0.0),
+            (300, 29.3),
+            (512, 50.0),
+            (700, 68.4),
+            (950, 92.9),
+            (1023, 100.0),
+        ]:
             with self.subTest(raw=raw):
                 self.grove.analogRead.return_value = raw
                 self.assertEqual(plant.read_moisture(), expected)
@@ -66,8 +72,11 @@ class SensorTests(unittest.TestCase):
 
     def run_cycles(self, count=1):
         """Interrupt the loop after the requested number of sensor cycles."""
-        with patch("sys.argv", ["plant.py", "--mqtt"]), patch("plant.start_mqtt") as start, \
-                patch("plant.time.sleep", side_effect=[None] * (count - 1) + [KeyboardInterrupt]) as sleep:
+        with patch("sys.argv", ["plant.py", "--mqtt"]), patch.object(
+            plant, "start_mqtt"
+        ) as start, patch.object(
+            plant.time, "sleep", side_effect=[None] * (count - 1) + [KeyboardInterrupt]
+        ) as sleep:
             plant.main()
         self.assertEqual(sleep.call_args_list, [call(2)] * count)
         return start.return_value
@@ -90,8 +99,10 @@ class SensorTests(unittest.TestCase):
         self.grove.digitalRead.side_effect = [1, -1]
         client = self.run_cycles(2)
         topics = [entry[0][0] for entry in client.publish.call_args_list]
-        self.assertEqual(topics, ["planter3000/1/1/onFire", "planter3000/1/1/soilSensor",
-                                  "planter3000/status/plant"])
+        self.assertEqual(
+            topics,
+            ["planter3000/1/1/onFire", "planter3000/1/1/soilSensor", "planter3000/status/plant"],
+        )
 
     def test_shutdown(self):
         """A normal interrupt publishes retained offline status and ends the loop."""
@@ -110,7 +121,9 @@ class MqttTests(unittest.TestCase):
         client = Mock()
         plant.on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
         client.subscribe.assert_called_once_with("planter3000/1/1/waterPlant")
-        client.publish.assert_called_once_with("planter3000/status/plant", "online", qos=1, retain=True)
+        client.publish.assert_called_once_with(
+            "planter3000/status/plant", "online", qos=1, retain=True
+        )
 
     def test_refused_connection(self):
         """Do not announce online status when the broker refuses the connection."""
@@ -130,8 +143,9 @@ class MqttTests(unittest.TestCase):
 
     def test_simulation(self):
         """Simulation prints both example readings without a driver or broker."""
-        with patch.dict("sys.modules", grovepi=None), patch("sys.argv", ["plant.py", "--simulate"]), \
-                patch("plant.start_mqtt") as start, patch("builtins.print") as output:
+        with patch.dict("sys.modules", grovepi=None), patch(
+            "sys.argv", ["plant.py", "--simulate"]
+        ), patch.object(plant, "start_mqtt") as start, patch("builtins.print") as output:
             plant.main()
         start.assert_not_called()
         output.assert_any_call("planter3000/1/1/soilSensor", '{"moisture": 50.0}')
