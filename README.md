@@ -9,6 +9,8 @@ Raspberry Pis:
 | Schwarz 1 | Room Pi        | 172.16.32.187 | b8:27:eb:6b:fb:c2 | room      | [room/README.md](room/README.md) |
 | Schwarz 2 | Plant Pi       | 172.16.32.170 | b8:27:eb:89:6b:85 | plant     | [plant/README.md](plant/README.md) |
 
+Every Pi runs its part as a systemd service that is enabled at boot (`mosquitto`, `planter-server`, `planter-room`, `planter-plant`).
+
 Basic idea: 
 - Moisture sensors in the plant pot, and if there is too little moisture, a pump supplies water. 
 

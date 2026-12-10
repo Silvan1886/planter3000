@@ -49,6 +49,9 @@ The server keeps working without them, only the metrics are missing.
 `planter-server.service` expects the code in `/home/pi/planter3000/server` and the venv in
 `/home/pi/planter3000/server/.venv`. Adjust the paths in the file if yours differ.
 
+**Standard setup: the service starts automatically at boot.** After installing the service file
+(step 1), always enable it (step 2): `sudo systemctl enable --now planter-server`.
+
 ### 1. Start the service
 
 Install the service file (once, and again whenever it changes):
@@ -59,7 +62,7 @@ sudo cp planter-server.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-Start and stop it. It runs in the background until you stop it or the Pi reboots:
+Start and stop it by hand (for example while testing):
 
 ```bash
 sudo systemctl start planter-server
@@ -69,6 +72,8 @@ journalctl -u planter-server -f        # live log, Ctrl+C to exit
 ```
 
 ### 2. Start automatically at boot
+
+This is the normal state on all Planter 3000 Pis. Use `disable` only temporarily, and enable it again afterwards.
 
 ```bash
 sudo systemctl enable planter-server         # start at every boot

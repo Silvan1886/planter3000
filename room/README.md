@@ -96,12 +96,15 @@ Watch the data arrive on the broker Pi:
 mosquitto_sub -h localhost -u admin -P planter -t 'planter3000/#' -v
 ```
 
-**5. Run it as a service:** see [Service](#service) below.
+**5. Run it as a service and enable autostart:** see [Service](#service) below.
 
 ## Service
 
 `planter-room.service` expects the code in `/home/pi/planter3000/room` and the lab venv in `/home/pi/venv_iot1`.
 Adjust the paths in the file if yours differ.
+
+**Standard setup: the service starts automatically at boot.** After installing the service file
+(step 1), always enable it (step 2): `sudo systemctl enable --now planter-room`.
 
 ### 1. Start the service
 
@@ -113,7 +116,7 @@ sudo cp planter-room.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-Start and stop it. It runs in the background until you stop it or the Pi reboots:
+Start and stop it by hand (for example while testing):
 
 ```bash
 sudo systemctl start planter-room
@@ -123,6 +126,8 @@ journalctl -u planter-room -f        # live log, Ctrl+C to exit
 ```
 
 ### 2. Start automatically at boot
+
+This is the normal state on all Planter 3000 Pis. Use `disable` only temporarily, and enable it again afterwards.
 
 ```bash
 sudo systemctl enable planter-room         # start at every boot

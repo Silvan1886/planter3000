@@ -43,12 +43,15 @@ python plant.py --mqtt     # publish to the broker and react to waterPlant comma
 python plant.py --simulate # one sample per sensor, no hardware needed
 ```
 
-**4. Run it as a service:** see [Service](#service) below.
+**4. Run it as a service and enable autostart:** see [Service](#service) below.
 
 ## Service
 
 `planter-plant.service` expects the code in `/home/pi/planter3000/plant` and the lab venv in `/home/pi/venv_iot1`.
 Adjust the paths in the file if yours differ.
+
+**Standard setup: the service starts automatically at boot.** After installing the service file
+(step 1), always enable it (step 2): `sudo systemctl enable --now planter-plant`.
 
 ### 1. Start the service
 
@@ -60,7 +63,7 @@ sudo cp planter-plant.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-Start and stop it. It runs in the background until you stop it or the Pi reboots:
+Start and stop it by hand (for example while testing):
 
 ```bash
 sudo systemctl start planter-plant
@@ -70,6 +73,8 @@ journalctl -u planter-plant -f        # live log, Ctrl+C to exit
 ```
 
 ### 2. Start automatically at boot
+
+This is the normal state on all Planter 3000 Pis. Use `disable` only temporarily, and enable it again afterwards.
 
 ```bash
 sudo systemctl enable planter-plant         # start at every boot

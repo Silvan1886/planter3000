@@ -99,7 +99,8 @@ sudo ss -tlnp | grep 1883                      # is it listening?
 
 ### 2. Start automatically at boot
 
-Already done by `setup.sh`. To change it:
+Already done by `setup.sh`. This is the normal state on all Planter 3000 Pis: the broker must
+start at boot, otherwise no other Pi can connect. Use `disable` only temporarily, and enable it again afterwards:
 
 ```bash
 sudo systemctl enable mosquitto         # start at every boot
