@@ -5,4 +5,4 @@ target-version = "py37"
 extend-select = ["I", "UP032"]
 
 [lint.isort]
-known-first-party = ["bme280", "config", "i2c", "si1145", "telemetry"]
+known-first-party = ["bme280", "config", "i2c_bus", "si1145", "telemetry"]

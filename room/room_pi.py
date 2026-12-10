@@ -15,7 +15,7 @@ import paho.mqtt.client as mqtt
 
 import config
 from bme280 import BME280
-from i2c import open_bus
+from i2c_bus import open_bus
 from si1145 import SI1145
 
 log = logging.getLogger("room")

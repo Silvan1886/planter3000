@@ -1,5 +1,7 @@
 """Configuration of the Room Pi (Schwarz 1)."""
 
+import os
+
 # Room this Pi is installed in
 ROOM_NR = 1
 
@@ -23,7 +25,10 @@ TOPIC_STATUS = f"planter3000/status/{MQTT_USER}"
 DHT_PORT = 2
 DHT_MODULE_TYPE = 1  # grovepi: 0 = DHT11 (blue), 1 = DHT22 (white)
 
-# I2C sensors, plugged into any I2C port of the GrovePi (Raspberry Pi I2C bus 1)
-I2C_BUS = 1
+# I2C sensors, plugged into any I2C port of the GrovePi.
+# The grovepi library talks to the GrovePi board on bus 7 (software I2C on GPIO 2/3, set up in
+# /boot/firmware/config.txt). Hardware bus 1 uses the same pins, and using both buses in one
+# program makes one of them fail, so the sensors use bus 7 too. Bus 1 only if bus 7 does not exist.
+I2C_BUS = 7 if os.path.exists("/dev/i2c-7") else 1
 BME280_ADDRESSES = (0x76, 0x77)  # Grove BME280 default is 0x76
 SI1145_ADDRESS = 0x60

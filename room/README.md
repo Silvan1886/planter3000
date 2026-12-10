@@ -21,7 +21,7 @@ Shut the Pi down (`sudo halt`) before plugging sensors in or out.
 | `room_pi.py` | Main program: read sensors, publish to MQTT |
 | `config.py` | Room number, interval, broker, MQTT user, ports, I2C addresses |
 | `bme280.py`, `si1145.py` | Drivers for the two I2C sensors |
-| `i2c.py` | Opens the I2C bus (`smbus2` or system `smbus`) |
+| `i2c_bus.py` | Opens the I2C bus (`smbus2` or system `smbus`). Must not be called `i2c.py`, that name is taken by grovepi |
 | `planter-room.service` | systemd service: start at boot, restart on crash |
 | `requirements.txt` | Python packages |
 
@@ -57,9 +57,14 @@ Check that all three I2C devices are found:
 
 ```bash
 sudo apt install -y i2c-tools   # if i2cdetect is missing
-i2cdetect -y 1
+sudo i2cdetect -y -a 7
 # 04 = GrovePi, 60 = SI1145, 76 (or 77) = BME280
 ```
+
+The lab image runs the GrovePi on bus 7 (software I2C, `dtoverlay=i2c-gpio,bus=7` in
+`/boot/firmware/config.txt`), so the room code reads the sensors on bus 7 as well
+(`I2C_BUS` in `config.py`). On a Pi without bus 7 use `i2cdetect -y -a 1`.
+`-a` is needed to see the GrovePi at 0x04.
 
 On Raspbian Buster, `apt` first needs the package source fix from
 [../broker/README.md](../broker/README.md#troubleshooting) (`legacy.raspbian.org`).
@@ -164,7 +169,7 @@ If you run it by hand instead (`python room_pi.py`), stop it with Ctrl+C and sta
 
 | Symptom | Cause / fix |
 |---|---|
-| `bme280: BME280 not found` / `si1145: ... part id 0x00` | Sensor not on an I2C port, or I2C disabled → check with `i2cdetect -y 1` |
+| `bme280: BME280 not found` / `si1145: ... part id 0x00` | Sensor not on an I2C port, or I2C disabled → check with `sudo i2cdetect -y -a 7` |
 | `dht22: no valid DHT reading on D2` | Sensor not on D2, or wrong type (`DHT_MODULE_TYPE` in `config.py`: 0 = blue DHT11, 1 = white DHT22) |
 | `No module named 'grovepi'` | venv not active → `source ~/venv_iot1/bin/activate` |
 | `broker refused connection: 5` / `Not authorized` | Wrong MQTT user/password in `config.py` |
