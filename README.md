@@ -81,7 +81,7 @@ Zahlen werden als Float übernommen, Booleans als 1/0; andere Werte und Payloads
 
 | Topic | Payload |
 |---|---|
-| `planter3000/{roomNr}/{plantNr}/soilSensor` | JSON mit einem Feld, dessen Name `moist` enthält (z. B. `moisture`, Gross-/Kleinschreibung egal) |
+| `planter3000/{roomNr}/{plantNr}/soilSensor` | `moisture` in Prozent des Messbereichs (Rohwert × 100 / 1023). [Plant Pi](plant/README.md) |
 | `planter3000/{roomNr}/roomSensorData` | JSON mit beliebigen numerischen Feldern (z. B. `temperature`, `humidity`) |
 | `planter3000/{roomNr}/{plantNr}/onFire` | JSON, z. B. `{"fire": true}` |
 | `planter3000/status/{mqttUser}` | reiner Text `online` oder `offline` (retained, Last Will) |

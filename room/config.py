@@ -11,13 +11,13 @@ BROKER_HOST = "172.16.33.53"
 BROKER_PORT = 1883
 MQTT_USER = "room"
 MQTT_PASSWORD = "planter"
-MQTT_CLIENT_ID = "planter-room-{}".format(ROOM_NR)
+MQTT_CLIENT_ID = f"planter-room-{ROOM_NR}"
 MQTT_KEEPALIVE_S = 30
 MQTT_QOS = 1
 
 # Topics (must match ../broker/acl)
-TOPIC_DATA = "planter3000/{}/roomSensorData".format(ROOM_NR)
-TOPIC_STATUS = "planter3000/status/{}".format(MQTT_USER)
+TOPIC_DATA = f"planter3000/{ROOM_NR}/roomSensorData"
+TOPIC_STATUS = f"planter3000/status/{MQTT_USER}"
 
 # Grove Temperature & Humidity Sensor Pro (white, DHT22) on digital port D2
 DHT_PORT = 2

@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Planter 3000 - Room Pi
-
-Reads the room sensors on the GrovePi and publishes them periodically as JSON to
-planter3000/{roomNr}/roomSensorData.
-
-  DHT22  (Grove Temp & Humidity Pro)  D2   temperature, humidity
-  BME280 (Grove Barometer)            I2C  pressure (+ fallback temperature, humidity)
-  SI1145 (Grove Sunlight v1)          I2C  sunlight (UV index)
-
-Message: {"temperature": 21.5, "humidity": 55.0, "sunlight": 0.4,
-          "pressure": 963.42, "timestamp": "2026-12-03T14:33:01+00:00"}
-
-Usage:
-  python room_pi.py              run forever
-  python room_pi.py --once       read + publish once, then exit
-  python room_pi.py --dry-run    read and print only, no MQTT
-"""
+"""Read room sensors and publish climate, pressure and UV measurements over MQTT."""
 
 import argparse
 import json
@@ -37,13 +21,12 @@ from si1145 import SI1145
 log = logging.getLogger("room")
 
 
-# --------------------------------------------------------------------------- sensors
-
 class GroveDHT:
     """Grove Temperature & Humidity Sensor (DHT11/DHT22) on a GrovePi digital port."""
 
     def __init__(self, port, module_type):
         import grovepi  # only available on the Pi
+
         self.grovepi = grovepi
         self.port = port
         self.module_type = module_type
@@ -58,7 +41,7 @@ class GroveDHT:
             if _valid(temperature, -40, 80) and _valid(humidity, 0, 100):
                 return {"temperature_c": round(temperature, 1), "humidity_pct": round(humidity, 1)}
             time.sleep(0.5)
-        raise IOError("no valid DHT reading on D{}".format(self.port))
+        raise OSError(f"no valid DHT reading on D{self.port}")
 
 
 def _valid(value, low, high):
@@ -81,7 +64,8 @@ class Sensor:
                 self.driver = self.factory()
                 log.info("%s initialized", self.name)
             return self.driver.read()
-        except Exception as e:  # sensor missing, I2C error, invalid data, ...
+        # Isolate driver failures so the other sensors keep reporting.
+        except Exception as e:  # noqa: BLE001
             log.warning("%s: %s", self.name, e)
             self.driver = None
             return None
@@ -103,8 +87,8 @@ def _make_bme280():
         try:
             return BME280(_i2c_bus(), address)
         except OSError as e:
-            errors.append("0x{:02x}: {}".format(address, e))
-    raise IOError("BME280 not found ({})".format("; ".join(errors)))
+            errors.append(f"0x{address:02x}: {e}")
+    raise OSError(f"BME280 not found ({'; '.join(errors)})")
 
 
 dht = Sensor("dht22", lambda: GroveDHT(config.DHT_PORT, config.DHT_MODULE_TYPE))
@@ -141,8 +125,6 @@ def read_all():
         "timestamp": timestamp,
     }
 
-
-# --------------------------------------------------------------------------- MQTT
 
 connected = threading.Event()
 
@@ -186,8 +168,6 @@ def wait_published(info, timeout=5.0):
         time.sleep(0.05)
 
 
-# --------------------------------------------------------------------------- main
-
 def main():
     parser = argparse.ArgumentParser(description="Planter 3000 Room Pi")
     parser.add_argument("--once", action="store_true", help="read + publish once, then exit")
@@ -203,7 +183,7 @@ def main():
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())  # systemctl stop
-    signal.signal(signal.SIGINT, lambda *_: stop.set())   # Ctrl+C
+    signal.signal(signal.SIGINT, lambda *_: stop.set())  # Ctrl+C
 
     client = None
     if not args.dry_run:
@@ -211,7 +191,8 @@ def main():
         if not connected.wait(10):
             log.warning("broker not reachable yet, data will be queued until it is")
 
-    log.info("publishing to %s every %d s", config.TOPIC_DATA, config.PUBLISH_INTERVAL_S)
+    if client is not None:
+        log.info("publishing to %s every %d s", config.TOPIC_DATA, config.PUBLISH_INTERVAL_S)
 
     while not stop.is_set():
         started = time.monotonic()

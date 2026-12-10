@@ -49,7 +49,7 @@ class SI1145:
 
         part_id = bus.read_byte_data(address, REG_PART_ID)
         if part_id != PART_ID:
-            raise IOError("no SI1145 at 0x{:02x} (part id 0x{:02x})".format(address, part_id))
+            raise OSError(f"no SI1145 at 0x{address:02x} (part id 0x{part_id:02x})")
 
         self._reset()
 
@@ -87,8 +87,14 @@ class SI1145:
         self._write(REG_COMMAND, CMD_PARAM_SET | param)
 
     def _reset(self):
-        for reg in (REG_MEAS_RATE0, REG_MEAS_RATE1, REG_IRQ_ENABLE,
-                    REG_IRQ_MODE1, REG_IRQ_MODE2, REG_INT_CFG):
+        for reg in (
+            REG_MEAS_RATE0,
+            REG_MEAS_RATE1,
+            REG_IRQ_ENABLE,
+            REG_IRQ_MODE1,
+            REG_IRQ_MODE2,
+            REG_INT_CFG,
+        ):
             self._write(reg, 0x00)
         self._write(REG_IRQ_STATUS, 0xFF)
         self._write(REG_COMMAND, CMD_RESET)

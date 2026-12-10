@@ -46,7 +46,7 @@ class BME280:
 
         chip_id = bus.read_byte_data(address, REG_CHIP_ID)
         if chip_id != CHIP_ID:
-            raise IOError("no BME280 at 0x{:02x} (chip id 0x{:02x})".format(address, chip_id))
+            raise OSError(f"no BME280 at 0x{address:02x} (chip id 0x{chip_id:02x})")
 
         bus.write_byte_data(address, REG_RESET, 0xB6)
         time.sleep(0.01)
@@ -83,7 +83,7 @@ class BME280:
         deadline = time.monotonic() + 0.1
         while self.bus.read_byte_data(self.address, REG_STATUS) & 0x08:  # measuring
             if time.monotonic() > deadline:
-                raise IOError("BME280 measurement timeout")
+                raise OSError("BME280 measurement timeout")
             time.sleep(0.002)
 
         d = self.bus.read_i2c_block_data(self.address, REG_DATA, 8)
@@ -105,7 +105,7 @@ class BME280:
         var1 = (self.P3 * var1 * var1 / 524288.0 + self.P2 * var1) / 524288.0
         var1 = (1.0 + var1 / 32768.0) * self.P1
         if var1 == 0:
-            raise IOError("BME280 invalid pressure calibration")
+            raise OSError("BME280 invalid pressure calibration")
         p = 1048576.0 - adc_p
         p = (p - var2 / 4096.0) * 6250.0 / var1
         var1 = self.P9 * p * p / 2147483648.0
